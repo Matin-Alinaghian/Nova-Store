@@ -5,16 +5,10 @@ class SoundManager {
         this.volume = parseFloat(localStorage.getItem('sound_volume') || '0.5');
         this.ctx = null;
         this._unlocked = false;
-        this._promptEl = null;
         const unlock = () => {
             if (this._unlocked) return;
             this._unlocked = true;
             try { this._ensureCtx(); } catch (e) {  }
-            if (this.enabled) {
-                this._showPromptOnce();
-            } else if (!localStorage.getItem('sound_choice_made')) {
-                this._showPromptOnce();
-            }
         };
         window.addEventListener('pointerdown', unlock, { once: false, passive: true });
         window.addEventListener('keydown', unlock, { once: false });
@@ -89,32 +83,7 @@ class SoundManager {
         }
     }
     _showPromptOnce() {
-        if (this._promptEl || document.querySelector('.sound-prompt')) return;
-        const el = document.createElement('div');
-        el.className = 'sound-prompt';
-        el.setAttribute('role', 'dialog');
-        el.setAttribute('aria-label', 'فعال‌سازی صدا');
-        el.innerHTML = `
-            <span>🔊 فعال‌سازی صداهای سایت؟</span>
-            <span class="sp-actions">
-                <button type="button" class="sp-on">روشن</button>
-                <button type="button" class="sp-off">خاموش</button>
-            </span>`;
-        el.querySelector('.sp-on').addEventListener('click', () => {
-            this.setEnabled(true);
-            el.remove();
-        });
-        el.querySelector('.sp-off').addEventListener('click', () => {
-            this.setEnabled(false);
-            el.remove();
-        });
-        document.body.appendChild(el);
-        requestAnimationFrame(() => el.classList.add('show'));
-        setTimeout(() => {
-            el.classList.remove('show');
-            setTimeout(() => el.remove(), 600);
-        }, 8000);
-        this._promptEl = el;
+        // حذف شد — دیگر پرامپت «فعال‌سازی صدا» نمایش داده نمی‌شود
     }
 }
 window.soundManager = new SoundManager();

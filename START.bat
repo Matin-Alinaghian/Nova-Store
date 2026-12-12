@@ -13,18 +13,6 @@ if errorlevel 1 (
 python --version
 echo.
 
-if not exist "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" (
-    echo.
-    echo C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe
-    echo.
-    pause
-    exit /b 1
-)
-
-echo.
-
-echo.
-
 python -m pip install -r requirements.txt
 
 if errorlevel 1 (
@@ -35,22 +23,10 @@ if errorlevel 1 (
 
 echo.
 echo.
-
-if not exist ".env" (
-    echo.
-    echo.
-    pause
-    exit /b 1
-)
-
-echo.
-
-echo.
-echo.
 echo http://localhost:5000
 echo.
-echo.
 
+set FLASK_DEBUG=1
 python backend/app.py
 
 if errorlevel 1 (

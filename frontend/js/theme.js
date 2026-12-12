@@ -44,6 +44,7 @@ class ThemeManager {
             btn.innerHTML = theme === 'dark' ? '☀️' : '🌙';
             btn.setAttribute('aria-label', theme === 'dark' ? 'تغییر به تم تابستانی (کرم و قهوه‌ای)' : 'تغییر به تم تاریک');
         });
+        document.dispatchEvent(new CustomEvent('themechange', { detail: { theme } }));
     }
 }
 window.themeManager = new ThemeManager();

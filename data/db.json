@@ -1,0 +1,361 @@
+{
+  "users": [
+    {
+      "id": 1,
+      "username": "admin",
+      "email": "admin@example.com",
+      "password": "scrypt:32768:8:1$3MklI4PESKgVjfSW$6b59896978037a4fe51e1f39815bfcdb80e8d3dcc5dd05f11930cf4bdb672de91ae711b34bd8d5ce6a0814ad7fda7a21406978c19a1899efc21b4ace5979078e",
+      "is_admin": 1,
+      "created_at": "2026-09-02 10:14:11",
+      "last_login": "2026-10-02 10:54:23"
+    },
+    {
+      "id": 3,
+      "username": "Matin141312",
+      "email": "matinmatin11111385@gmail.com",
+      "password": "scrypt:32768:8:1$xjNM3ViL8FlmroYR$a10f11ab56213d25044c4bf9b43d1174a03b16b91f1ff6062c58483cbc854dbb8e0dfe6b7b1c61b28d1af1e19bfbf8b8a3839bbf651c0474ae2b0ce4e23e3998",
+      "is_admin": 0,
+      "created_at": "2026-09-03 19:41:04",
+      "last_login": "2026-09-27 19:09:06"
+    },
+    {
+      "id": 4,
+      "username": "matin",
+      "email": "matinalinghian@gmail.com",
+      "password": "scrypt:32768:8:1$XNhyIWp7nTkD2Fb8$70c61f96677f17f9804424f4f95cbac48151717ff774fe92375f275885f805b175c55e1f3b51d4d0b9ff4ed3a697941852ec542bca27d253ceb1bec07b744917",
+      "is_admin": 0,
+      "created_at": "2026-09-03 20:53:22",
+      "last_login": "2026-09-03 20:53:44"
+    },
+    {
+      "id": 9,
+      "username": "متین",
+      "email": "mat11111385@gmail.com",
+      "password": "scrypt:32768:8:1$0xWk7YbNswtK8Gl9$a984e137faa512baea712c7648c3b141ad42db3924f2057c4a6f80587bc6b8837bc25bba7f6a36e286473b9f345c5178a7555668aba40b83c0265bccfc97b947",
+      "is_admin": 0,
+      "created_at": "2026-09-27 18:04:27",
+      "last_login": "2026-09-27 18:04:48"
+    }
+  ],
+  "products": [
+    {
+      "id": 24,
+      "name": "کت تک‌زیپ مشکی کلاسیک مردانه",
+      "description": "کت تک‌زیپ مشکی با برش کلاسیک و پارچه نرم پاییزی؛ روی تیشرت مشکی و شلوار پارچه‌ای مشکی با کفش جیر، یک ست کامل مینیمال و رسمی می‌سازد. مناسب محیط کار و مهمانی.",
+      "price": 3450000,
+      "image_url": "/images/photo_1_2026-09-03_23-04-59.webp",
+      "quantity": 11,
+      "category": "کت و ژاکت",
+      "created_at": "2026-09-26 05:18:32",
+      "updated_at": "2026-09-27 18:59:02",
+      "featured": 1,
+      "discount_price": 2890000,
+      "use_3d": 1
+    },
+    {
+      "id": 25,
+      "name": "کت جین کرم بویفرند مردانه",
+      "description": "کت بویفرند کرم استون با یقه جین، دوخت تمیز و فیت راحت؛ ترکیب‌شدنی روی تیشرت مشکی با شلوار پارچه‌ای مشکی و کفش لوفر. انتخاب اول استایل کژوال-اسمارت.",
+      "price": 2980000,
+      "image_url": "/images/photo_2_2026-09-03_23-04-59.webp",
+      "quantity": 9,
+      "category": "کت و ژاکت",
+      "created_at": "2026-09-26 05:18:32",
+      "updated_at": "2026-09-27 18:00:50",
+      "featured": 4,
+      "discount_price": null,
+      "use_3d": 1
+    },
+    {
+      "id": 26,
+      "name": "ست راحتی پیراهن مشکی و شلوار سفید",
+      "description": "ست دو تکه شامل پیراهن آستین‌بلند مشکی و شلوار جوگر سفید نخی؛ به‌همراه کتنی سفید و اکسسوری، یک ست تابستانی راحت و شیک برای دورهمی و گشت‌وگذار.",
+      "price": 2450000,
+      "image_url": "/images/photo_3_2026-09-03_23-04-59.webp",
+      "quantity": 7,
+      "category": "ست مردانه",
+      "created_at": "2026-09-26 05:18:32",
+      "updated_at": "2026-09-27 18:00:50",
+      "featured": 5,
+      "discount_price": 2150000,
+      "use_3d": 1
+    },
+    {
+      "id": 27,
+      "name": "پیراهن آستین‌بلند مشکی اورسایز",
+      "description": "پیراهن آستین‌بلند مشکی با فیت اورسایز و پارچه نخ پنبه‌ای؛ روی تیشرت سفید و شلوار مشکی با کفش اسلیپ‌ان، استایلی مدرن و تمام‌سیاه می‌سازد.",
+      "price": 1290000,
+      "image_url": "/images/photo_4_2026-09-03_23-04-59.webp",
+      "quantity": 18,
+      "category": "پیراهن و اورشرت",
+      "created_at": "2026-09-26 05:18:32",
+      "updated_at": "2026-09-26 15:14:41",
+      "featured": 2,
+      "discount_price": null,
+      "use_3d": 1
+    },
+    {
+      "id": 28,
+      "name": "کت جین سفید مردانه",
+      "description": "کت جین سفید با جیب سینه و دوخت محکم؛ روی پیراهن مشکی و شلوار مشکی باکتنی سفید، کنتراستی تمیز و تابستانی می‌سازد. پارچه جین سبک و قابل‌شست‌وشو.",
+      "price": 2650000,
+      "image_url": "/images/photo_5_2026-09-03_23-04-59.webp",
+      "quantity": 12,
+      "category": "کت و ژاکت",
+      "created_at": "2026-09-26 05:18:32",
+      "updated_at": "2026-09-26 15:14:41",
+      "featured": 3,
+      "discount_price": 2390000,
+      "use_3d": 1
+    },
+    {
+      "id": 29,
+      "name": "پیراهن قهوه‌ای یقه‌اسکی‌ریس",
+      "description": "پیراهن یقه‌اسکی‌ریس (هانلی) قهوه‌ای شکلاتی با پارچه نرم کش‌دار؛ همراه شلوار سفید وکتنی سفید، یک ست گرم و پاییزی با حال‌وهوای مینیمال.",
+      "price": 1180000,
+      "image_url": "/images/photo_6_2026-09-03_23-04-59.webp",
+      "quantity": 20,
+      "category": "پیراهن و اورشرت",
+      "created_at": "2026-09-26 05:18:32",
+      "updated_at": "2026-09-26 15:14:41",
+      "featured": 1,
+      "discount_price": null,
+      "use_3d": 1
+    },
+    {
+      "id": 30,
+      "name": "کت پشمی زیتونی مخمل‌کبک",
+      "description": "کت مخمل‌کبک (کوردوری) زیتونی با جیب‌های بزرگ و دکمه فلزی؛ روی تیشرت مشکی و شلوار مشکی با کفش چرم، استایلی گرم و باکیفیت برای پاییز.",
+      "price": 3250000,
+      "image_url": "/images/photo_7_2026-09-03_23-04-59.webp",
+      "quantity": 9,
+      "category": "کت و ژاکت",
+      "created_at": "2026-09-26 05:18:32",
+      "updated_at": "2026-09-26 15:14:41",
+      "featured": 4,
+      "discount_price": 2870000,
+      "use_3d": 1
+    },
+    {
+      "id": 31,
+      "name": "اورشرت جین سبز جنگلی",
+      "description": "اورشرت جین سبز جنگلی با جیب‌های دوتایی و فیت استاندارد؛ قابل‌استفاده به‌تنهایی یا روی تیشرت مشکی. پارچه جین نرم با رنگ ثابت.",
+      "price": 1850000,
+      "image_url": "/images/photo_8_2026-09-03_23-04-59.webp",
+      "quantity": 15,
+      "category": "پیراهن و اورشرت",
+      "created_at": "2026-09-26 05:18:32",
+      "updated_at": "2026-09-26 15:14:41",
+      "featured": 1,
+      "discount_price": null,
+      "use_3d": 1
+    },
+    {
+      "id": 32,
+      "name": "کت پشمی قهوه‌ای طرح‌دار",
+      "description": "کت شیپورت پشمی قهوه‌ای تیره با بافت طرح‌دار؛ گزینه‌ای لکس و گرم برای پاییز و زمستان. روی شلوار مشکی و کفش چرم، یک ست کامل رسمی-کژوال.",
+      "price": 3590000,
+      "image_url": "/images/photo_9_2026-09-03_23-04-59.webp",
+      "quantity": 7,
+      "category": "کت و ژاکت",
+      "created_at": "2026-09-26 05:18:32",
+      "updated_at": "2026-09-26 15:14:41",
+      "featured": 5,
+      "discount_price": 3150000,
+      "use_3d": 1
+    },
+    {
+      "id": 33,
+      "name": "اورشرت جین طوسی مردانه",
+      "description": "اورشرت جین طوسی روشن با یقه اسپرت و جیب سینه؛ فیت راحت و پارچه سبک مناسب تمام فصول. روی تیشرت مشکی با شلوار مشکی و کتنی سفید بستنی می‌شود.",
+      "price": 1780000,
+      "image_url": "/images/photo_10_2026-09-03_23-04-59.webp",
+      "quantity": 16,
+      "category": "پیراهن و اورشرت",
+      "created_at": "2026-09-26 05:18:32",
+      "updated_at": "2026-09-26 15:14:41",
+      "featured": 2,
+      "discount_price": null,
+      "use_3d": 1
+    },
+    {
+      "id": 34,
+      "name": "اورشرت مشکی جیب‌دار",
+      "description": "اورشرت مشکی با جیب سینه و پارچه نخ ضخیم؛ هم به‌عنوان پیراهن و هم روپوش سبک. ست‌شدنی با تیشرت سفید و شلوار مشکی برای یک استایل تمام‌مشکی تمیز.",
+      "price": 1690000,
+      "image_url": "/images/photo_11_2026-09-03_23-04-59.webp",
+      "quantity": 17,
+      "category": "پیراهن و اورشرت",
+      "created_at": "2026-09-26 05:18:32",
+      "updated_at": "2026-09-26 15:14:41",
+      "featured": 2,
+      "discount_price": 1450000,
+      "use_3d": 1
+    },
+    {
+      "id": 35,
+      "name": "کت جیر عسلی تک‌زیپ",
+      "description": "کت جیر (سوئد) عسلی با زیپ فلزی و یقه ایستاده‌نما؛ لایه‌ی بیرونی ایده‌آل پاییز. روی تیشرت مشکی با شلوار مشکی و لوفر، ست گرم و خوش‌رنگی می‌سازد.",
+      "price": 3150000,
+      "image_url": "/images/photo_12_2026-09-03_23-04-59.webp",
+      "quantity": 11,
+      "category": "کت و ژاکت",
+      "created_at": "2026-09-26 05:18:32",
+      "updated_at": "2026-09-26 15:14:41",
+      "featured": 3,
+      "discount_price": null,
+      "use_3d": 1
+    }
+  ],
+  "orders": [
+    {
+      "id": 1,
+      "user_id": 1,
+      "total_price": 890000,
+      "status": "pending",
+      "created_at": "2026-09-03 20:52:16"
+    },
+    {
+      "id": 2,
+      "user_id": 4,
+      "total_price": 2316500,
+      "status": "pending",
+      "created_at": "2026-09-03 20:54:29"
+    },
+    {
+      "id": 3,
+      "user_id": 3,
+      "total_price": 1290000,
+      "status": "pending",
+      "created_at": "2026-09-04 14:07:09"
+    },
+    {
+      "id": 4,
+      "user_id": 1,
+      "total_price": 926500,
+      "status": "pending",
+      "created_at": "2026-09-04 19:36:53"
+    },
+    {
+      "id": 5,
+      "user_id": 1,
+      "total_price": 890000,
+      "status": "pending",
+      "created_at": "2026-09-05 08:04:54"
+    },
+    {
+      "id": 6,
+      "user_id": 1,
+      "total_price": 890000,
+      "status": "pending",
+      "created_at": "2026-09-05 08:28:06"
+    },
+    {
+      "id": 7,
+      "user_id": 3,
+      "total_price": 4340000,
+      "status": "pending",
+      "created_at": "2026-09-26 16:35:09"
+    },
+    {
+      "id": 8,
+      "user_id": 3,
+      "total_price": 2980000,
+      "status": "pending",
+      "created_at": "2026-09-26 16:38:00"
+    },
+    {
+      "id": 9,
+      "user_id": 3,
+      "total_price": 2980000,
+      "status": "pending",
+      "created_at": "2026-09-26 16:38:13"
+    },
+    {
+      "id": 16,
+      "user_id": 3,
+      "total_price": 2890000,
+      "status": "pending",
+      "created_at": "2026-09-27 17:59:05"
+    },
+    {
+      "id": 17,
+      "user_id": 3,
+      "total_price": 2890000,
+      "status": "pending",
+      "created_at": "2026-09-27 17:59:25"
+    },
+    {
+      "id": 18,
+      "user_id": 3,
+      "total_price": 8020000,
+      "status": "pending",
+      "created_at": "2026-09-27 18:00:50"
+    }
+  ],
+  "order_items": [
+    {
+      "id": 8,
+      "order_id": 7,
+      "product_id": 24,
+      "quantity": 1,
+      "price": 2890000
+    },
+    {
+      "id": 9,
+      "order_id": 7,
+      "product_id": 34,
+      "quantity": 1,
+      "price": 1450000
+    },
+    {
+      "id": 10,
+      "order_id": 8,
+      "product_id": 25,
+      "quantity": 1,
+      "price": 2980000
+    },
+    {
+      "id": 11,
+      "order_id": 9,
+      "product_id": 25,
+      "quantity": 1,
+      "price": 2980000
+    },
+    {
+      "id": 18,
+      "order_id": 16,
+      "product_id": 24,
+      "quantity": 1,
+      "price": 2890000
+    },
+    {
+      "id": 19,
+      "order_id": 17,
+      "product_id": 24,
+      "quantity": 1,
+      "price": 2890000
+    },
+    {
+      "id": 20,
+      "order_id": 18,
+      "product_id": 25,
+      "quantity": 1,
+      "price": 2980000
+    },
+    {
+      "id": 21,
+      "order_id": 18,
+      "product_id": 24,
+      "quantity": 1,
+      "price": 2890000
+    },
+    {
+      "id": 22,
+      "order_id": 18,
+      "product_id": 26,
+      "quantity": 1,
+      "price": 2150000
+    }
+  ]
+}

@@ -1,14 +1,20 @@
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, send_from_directory
 from flask_cors import CORS
 from werkzeug.security import generate_password_hash, check_password_hash
-import mysql.connector
-from mysql.connector import Error
-from datetime import datetime, timedelta
+from datetime import datetime
 import os
 import uuid
-from werkzeug.utils import secure_filename
 from dotenv import load_dotenv
 
+from flask.json.provider import DefaultJSONProvider
+
+
+class UTF8JSONProvider(DefaultJSONProvider):
+    """خروجی JSON با حروف فارسی واقعی و حجم کمتر"""
+    ensure_ascii = False
+    sort_keys = False
+
+import db as database
 try:
     import image_to_3d as image_to_3d_service
 except ImportError:
@@ -25,19 +31,64 @@ UPLOAD_DIR = os.path.join(FRONTEND_DIR, 'uploads')
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 ALLOWED_IMAGE_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
 
-app = Flask(__name__, 
-            template_folder=FRONTEND_DIR, 
+app = Flask(__name__,
+            template_folder=FRONTEND_DIR,
             static_folder=FRONTEND_DIR,
             static_url_path='')
 CORS(app)
+app.json = UTF8JSONProvider(app)
 app.secret_key = os.getenv('SECRET_KEY', 'your-secret-key-here-change-in-production')
 
-DB_CONFIG = {
-    'host': os.getenv('DB_HOST', 'localhost'),
-    'user': os.getenv('DB_USER', 'root'),
-    'password': os.getenv('DB_PASSWORD', ''),
-    'database': os.getenv('DB_NAME', 'ecommerce_db')
-}
+app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 31536000
+
+
+@app.after_request
+def _add_cache_headers(response):
+    """کش مرورگر برای فایل‌های ثابت و جلوگیری از کش برای APIها"""
+    if request.path.startswith('/api/'):
+        response.headers['Cache-Control'] = 'no-store'
+    elif request.path.startswith(('/css/', '/js/', '/images/', '/fonts/', '/uploads/', '/vendor/')):
+        response.headers['Cache-Control'] = 'public, max-age=604800'
+    else:
+        # HTML ها هر بار revalidate شوند تا نسخه جدید فوراً دیده شود
+        response.headers['Cache-Control'] = 'no-cache'
+    return response
+
+
+class _Gzip:
+    """فشرده‌سازی gzip پاسخ‌های بزرگ‌تر از حداقل — بدون پکیج اضافه"""
+    MIN_SIZE = 512
+
+    def __init__(self, app=None):
+        self.after = None
+        if app:
+            self.init_app(app)
+
+    def init_app(self, app):
+        app.after_request(self._compress)
+
+    def _compress(self, response):
+        accept = request.headers.get('Accept-Encoding', '')
+        if ('gzip' not in accept.lower()
+                or response.status_code != 200
+                or response.direct_passthrough
+                or 'Content-Encoding' in response.headers):
+            return response
+        if not response.is_streamed and response.calculate_content_length():
+            data = response.get_data()
+            if len(data) < self.MIN_SIZE:
+                return response
+            if request.path.startswith('/api/') or request.path.endswith(('.html', '.css', '.js', '.json', '.svg')):
+                import gzip as _gzip
+                response.set_data(_gzip.compress(data, compresslevel=6))
+                response.headers['Content-Encoding'] = 'gzip'
+                response.headers['Content-Length'] = str(len(response.get_data()))
+                response.headers.add('Vary', 'Accept-Encoding')
+        return response
+
+
+_Gzip(app)
+
 
 def _log(msg: str) -> None:
     """Print without crashing on Windows console (cp1256) encoding."""
@@ -47,173 +98,52 @@ def _log(msg: str) -> None:
         pass
 
 
-def _seed_products_from_sql_dump():
-    """اگر جدول products خالی بود، دیتای کامل (محصولات + کاربران) از فایل دامپ ایمپورت می‌شود."""
-    try:
-        connection = get_db_connection()
-        if not connection:
-            return
-        cursor = connection.cursor()
-        cursor.execute("SELECT COUNT(*) FROM products")
-        count = cursor.fetchone()[0]
-        cursor.close()
-        connection.close()
-        if count and int(count) > 0:
-            return
-
-        dump_path = os.path.join(BASE_DIR, 'database', 'nova_full.sql')
-        if not os.path.isfile(dump_path):
-            _log("⚠️ دیتای اولیه پیدا نشد (database/nova_full.sql)")
-            return
-
-        with open(dump_path, 'r', encoding='utf-8') as f:
-            sql_text = f.read()
-
-        statements = []
-        for raw in sql_text.split(';'):
-            stmt = raw.strip()
-            if not stmt:
-                continue
-            head = stmt.lstrip('/*').strip().upper()
-            if head.startswith(('DROP', 'CREATE', 'LOCK', 'UNLOCK')):
-                continue
-            if stmt.startswith('--'):
-                continue
-            statements.append(stmt)
-
-        connection = get_db_connection()
-        if not connection:
-            return
-        cursor = connection.cursor()
-        try:
-            cursor.execute("SET FOREIGN_KEY_CHECKS=0")
-            imported = False
-            for stmt in statements:
-                try:
-                    cursor.execute(stmt)
-                    if stmt.upper().startswith('INSERT'):
-                        imported = True
-                except Error as se:
-                    _log(f"  (skip) {str(se).split(':')[0]}")
-            cursor.execute("SET FOREIGN_KEY_CHECKS=1")
-            connection.commit()
-            if imported:
-                cursor.execute("SELECT COUNT(*) FROM products")
-                _log(f"✅ دیتای اولیه ایمپورت شد — تعداد محصولات: {cursor.fetchone()[0]}")
-            else:
-                _log("⚠️ هیچ رکوردی از دامپ ایمپورت نشد؛ عجیب است، لاگ بالا را چک کنید.")
-        finally:
-            cursor.close()
-            connection.close()
-    except Exception as e:
-        _log(f"⚠️ ایمپورت دیتای اولیه انجام نشد: {e}")
+def _now() -> str:
+    return datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
 
-def get_db_connection():
-    """اتصال به دیتابیس"""
-    try:
-        connection = mysql.connector.connect(**DB_CONFIG)
-        return connection
-    except Error as e:
-        _log(f"خطا در اتصال به دیتابیس: {e}")
-        return None
+def _short(ts) -> str:
+    return str(ts)[:16] if ts else None
+
+
+def _discount_percent(p):
+    if p.get('discount_price') and p.get('price'):
+        return int(round((p['price'] - p['discount_price']) / p['price'] * 100))
+    return None
+
+
+def _product_view(p: dict) -> dict:
+    view = dict(p)
+    view['discount_percent'] = _discount_percent(p)
+    return view
+
+
+def _unit_price(p: dict):
+    if p.get('discount_price') is not None and 0 < p['discount_price'] < p['price']:
+        return p['discount_price']
+    return p['price']
+
 
 def init_database():
-    """ایجاد جداول دیتابیس"""
-    connection = get_db_connection()
-    if connection:
-        cursor = connection.cursor()
-        
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS users (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                username VARCHAR(50) UNIQUE NOT NULL,
-                email VARCHAR(100) UNIQUE NOT NULL,
-                password VARCHAR(255) NOT NULL,
-                is_admin BOOLEAN DEFAULT FALSE,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        """)
-
-        cursor.execute("""
-            SELECT COUNT(*) FROM information_schema.COLUMNS
-            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'
-            AND COLUMN_NAME = 'last_login'
-        """)
-        if cursor.fetchone()[0] == 0:
-            cursor.execute("ALTER TABLE users ADD COLUMN last_login TIMESTAMP NULL DEFAULT NULL")
-        
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS products (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                name VARCHAR(255) NOT NULL,
-                description TEXT,
-                price FLOAT NOT NULL,
-                image_url VARCHAR(255),
-                quantity INT DEFAULT 0,
-                category VARCHAR(100),
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-            )
-        """)
-
-        for column, definition in (
-            ('featured', 'BOOLEAN NOT NULL DEFAULT FALSE'),
-            ('discount_price', 'FLOAT NULL DEFAULT NULL'),
-            ('use_3d', 'BOOLEAN NOT NULL DEFAULT TRUE')
-        ):
-            cursor.execute("""
-                SELECT COUNT(*) FROM information_schema.COLUMNS
-                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'products'
-                AND COLUMN_NAME = %s
-            """, (column,))
-            if cursor.fetchone()[0] == 0:
-                cursor.execute(f"ALTER TABLE products ADD COLUMN {column} {definition}")
-        
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS orders (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                user_id INT NOT NULL,
-                total_price FLOAT NOT NULL,
-                status VARCHAR(50) DEFAULT 'pending',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (user_id) REFERENCES users(id)
-            )
-        """)
-        
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS order_items (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                order_id INT NOT NULL,
-                product_id INT NOT NULL,
-                quantity INT NOT NULL,
-                price FLOAT NOT NULL,
-                FOREIGN KEY (order_id) REFERENCES orders(id),
-                FOREIGN KEY (product_id) REFERENCES products(id)
-            )
-        """)
-        
-        connection.commit()
-        cursor.close()
-        connection.close()
-        _log("✅ دیتابیس آماده شد")
-
-        _seed_products_from_sql_dump()
-
+    """فایل data/db.json را می‌سازد و اگر خالی بود از database/nova_full.sql پر می‌کند"""
+    with database.lock:
+        store = database.read_store()
         admin_username = os.getenv('ADMIN_USERNAME', 'admin')
         admin_password = os.getenv('ADMIN_PASSWORD', 'admin123')
-        connection = get_db_connection()
-        cursor = connection.cursor()
-        cursor.execute("SELECT id FROM users WHERE username = %s", (admin_username,))
-        if not cursor.fetchone():
-            cursor.execute(
-                "INSERT INTO users (username, email, password, is_admin) VALUES (%s, %s, %s, TRUE)",
-                (admin_username, f'{admin_username}@local.test', generate_password_hash(admin_password))
-            )
-            connection.commit()
+        if not any(u['username'] == admin_username for u in store['users']):
+            store['users'].append({
+                'id': database.next_id(store['users']),
+                'username': admin_username,
+                'email': f'{admin_username}@local.test',
+                'password': generate_password_hash(admin_password),
+                'is_admin': 1,
+                'created_at': _now(),
+                'last_login': None
+            })
+            database.write_store(store)
             _log(f"✅ ادمین پیش‌فرض ساخته شد: {admin_username}")
-        cursor.close()
-        connection.close()
+    _log(f"✅ فروشگاه داده آماده است — تعداد محصولات: {len(store['products'])} | data/db.json")
+
 
 @app.route('/api/register', methods=['POST'])
 def register():
@@ -222,30 +152,27 @@ def register():
     username = (data.get('username') or '').strip()
     email = (data.get('email') or '').strip()
     password = data.get('password') or ''
-    
+
     if not username or not email or not password:
         return jsonify({'error': 'تمام فیلدها الزامی هستند'}), 400
-    
-    connection = get_db_connection()
-    if not connection:
-        return jsonify({'error': 'خطا در اتصال به دیتابیس'}), 500
-    
-    try:
-        cursor = connection.cursor()
-        hashed_password = generate_password_hash(password)
-        
-        cursor.execute(
-            "INSERT INTO users (username, email, password) VALUES (%s, %s, %s)",
-            (username, email, hashed_password)
-        )
-        connection.commit()
-        
-        return jsonify({'message': 'کاربر با موفقیت ثبت شد'}), 201
-    except Error as e:
-        return jsonify({'error': f'خطا: {str(e)}'}), 400
-    finally:
-        cursor.close()
-        connection.close()
+
+    with database.lock:
+        store = database.read_store()
+        if any(u['username'] == username or u['email'] == email for u in store['users']):
+            return jsonify({'error': 'این نام کاربری یا ایمیل قبلاً ثبت شده است'}), 400
+        user = {
+            'id': database.next_id(store['users']),
+            'username': username,
+            'email': email,
+            'password': generate_password_hash(password),
+            'is_admin': 0,
+            'created_at': _now(),
+            'last_login': None
+        }
+        store['users'].append(user)
+        database.write_store(store)
+    return jsonify({'message': 'کاربر با موفقیت ثبت شد'}), 201
+
 
 @app.route('/api/login', methods=['POST'])
 def login():
@@ -256,36 +183,27 @@ def login():
 
     if not username or not password:
         return jsonify({'error': 'نام کاربری و رمز عبور الزامی است'}), 400
-    
-    connection = get_db_connection()
-    if not connection:
-        return jsonify({'error': 'خطا در اتصال به دیتابیس'}), 500
-    
-    try:
-        cursor = connection.cursor(dictionary=True)
-        cursor.execute("SELECT * FROM users WHERE username = %s", (username,))
-        user = cursor.fetchone()
-        
+
+    with database.lock:
+        store = database.read_store()
+        user = next((u for u in store['users'] if u['username'] == username), None)
+
         if user and check_password_hash(user['password'], password):
-            cursor.execute("UPDATE users SET last_login = CURRENT_TIMESTAMP WHERE id = %s", (user['id'],))
-            connection.commit()
+            user['last_login'] = _now()
+            database.write_store(store)
             session['user_id'] = user['id']
             session['username'] = user['username']
-            session['is_admin'] = user['is_admin']
-            
+            session['is_admin'] = bool(user['is_admin'])
+
             return jsonify({
                 'message': 'ورود موفق',
                 'user_id': user['id'],
                 'username': user['username'],
-                'is_admin': user['is_admin']
+                'is_admin': bool(user['is_admin'])
             }), 200
         else:
             return jsonify({'error': 'نام کاربری یا رمز عبور اشتباه'}), 401
-    except Error as e:
-        return jsonify({'error': f'خطا: {str(e)}'}), 500
-    finally:
-        cursor.close()
-        connection.close()
+
 
 @app.route('/api/users', methods=['GET'])
 def get_users():
@@ -293,24 +211,20 @@ def get_users():
     if not session.get('is_admin'):
         return jsonify({'error': 'دسترسی رد شد'}), 403
 
-    connection = get_db_connection()
-    if not connection:
-        return jsonify({'error': 'خطا در اتصال به دیتابیس'}), 500
+    store = database.read_store()
+    users = sorted(store['users'], key=lambda u: u['created_at'], reverse=True)
+    return jsonify([
+        {
+            'id': u['id'],
+            'username': u['username'],
+            'email': u['email'],
+            'is_admin': u['is_admin'],
+            'created_at': _short(u['created_at']),
+            'last_login': _short(u.get('last_login'))
+        }
+        for u in users
+    ]), 200
 
-    try:
-        cursor = connection.cursor(dictionary=True)
-        cursor.execute("""
-            SELECT id, username, email, is_admin,
-                   DATE_FORMAT(created_at, '%Y-%m-%d %H:%i') AS created_at,
-                   DATE_FORMAT(last_login, '%Y-%m-%d %H:%i') AS last_login
-            FROM users ORDER BY created_at DESC
-        """)
-        return jsonify(cursor.fetchall()), 200
-    except Error as e:
-        return jsonify({'error': f'خطا: {str(e)}'}), 500
-    finally:
-        cursor.close()
-        connection.close()
 
 @app.route('/api/logout', methods=['POST'])
 def logout():
@@ -318,52 +232,30 @@ def logout():
     session.clear()
     return jsonify({'message': 'خروج موفق'}), 200
 
+
 @app.route('/api/products', methods=['GET'])
 def get_products():
     """دریافت تمام محصولات"""
-    connection = get_db_connection()
-    if not connection:
-        return jsonify({'error': 'خطا در اتصال به دیتابیس'}), 500
-    
-    try:
-        cursor = connection.cursor(dictionary=True)
-        cursor.execute("SELECT *, ROUND((price - discount_price) / price * 100, 0) AS discount_percent FROM products")
-        products = cursor.fetchall()
-        return jsonify(products), 200
-    except Error as e:
-        return jsonify({'error': f'خطا: {str(e)}'}), 500
-    finally:
-        cursor.close()
-        connection.close()
+    store = database.read_store()
+    return jsonify([_product_view(p) for p in store['products']]), 200
+
 
 @app.route('/api/products/<int:product_id>', methods=['GET'])
 def get_product(product_id):
     """دریافت یک محصول"""
-    connection = get_db_connection()
-    if not connection:
-        return jsonify({'error': 'خطا در اتصال به دیتابیس'}), 500
-    
-    try:
-        cursor = connection.cursor(dictionary=True)
-        cursor.execute("SELECT *, ROUND((price - discount_price) / price * 100, 0) AS discount_percent FROM products WHERE id = %s", (product_id,))
-        product = cursor.fetchone()
-        
-        if product:
-            return jsonify(product), 200
-        else:
-            return jsonify({'error': 'محصول یافت نشد'}), 404
-    except Error as e:
-        return jsonify({'error': f'خطا: {str(e)}'}), 500
-    finally:
-        cursor.close()
-        connection.close()
+    store = database.read_store()
+    product = next((p for p in store['products'] if p['id'] == product_id), None)
+    if product:
+        return jsonify(_product_view(product)), 200
+    return jsonify({'error': 'محصول یافت نشد'}), 404
+
 
 @app.route('/api/products', methods=['POST'])
 def add_product():
     """اضافه کردن محصول (فقط ادمین)"""
     if not session.get('is_admin'):
         return jsonify({'error': 'دسترسی رد شد'}), 403
-    
+
     data = request.get_json(silent=True) or {}
     required_fields = ('name', 'price', 'quantity', 'category')
     if any(data.get(field) in (None, '') for field in required_fields):
@@ -385,51 +277,47 @@ def add_product():
             return jsonify({'error': 'قیمت تخفیفی باید کمتر از قیمت اصلی باشد'}), 400
     else:
         discount_price = None
-    featured = bool(data.get('featured', False))
-    use_3d = bool(data.get('use_3d', True))
-    connection = get_db_connection()
-    if not connection:
-        return jsonify({'error': 'خطا در اتصال به دیتابیس'}), 500
-    
-    try:
-        cursor = connection.cursor()
-        cursor.execute("""
-            INSERT INTO products (name, description, price, discount_price, image_url, quantity, category, featured, use_3d)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-        """, (
-            data.get('name'),
-            data.get('description'),
-            price,
-            discount_price,
-            data.get('image_url'),
-            quantity,
-            data.get('category'),
-            featured,
-            use_3d
-        ))
-        connection.commit()
-        product_id = cursor.lastrowid
+    featured = 1 if bool(data.get('featured', False)) else 0
+    use_3d = 1 if bool(data.get('use_3d', True)) else 0
 
-        if data.get('image_url') and use_3d:
-            try:
-                image_to_3d_service.ensure_assets(data['image_url'])
-            except Exception as e:
-                print(f'3D conversion skipped: {e}')
+    with database.lock:
+        store = database.read_store()
+        product = {
+            'id': database.next_id(store['products']),
+            'name': data.get('name'),
+            'description': data.get('description'),
+            'price': price,
+            'discount_price': discount_price,
+            'image_url': data.get('image_url'),
+            'quantity': quantity,
+            'category': data.get('category'),
+            'created_at': _now(),
+            'updated_at': _now(),
+            'featured': featured,
+            'use_3d': use_3d
+        }
+        store['products'].append(product)
+        database.write_store(store)
+        product_id = product['id']
 
-        return jsonify({'message': 'محصول اضافه شد', 'id': product_id}), 201
-    except Error as e:
-        return jsonify({'error': f'خطا: {str(e)}'}), 500
-    finally:
-        cursor.close()
-        connection.close()
+    if data.get('image_url') and use_3d:
+        try:
+            image_to_3d_service.ensure_assets(data['image_url'])
+        except Exception as e:
+            print(f'3D conversion skipped: {e}')
+
+    return jsonify({'message': 'محصول اضافه شد', 'id': product_id}), 201
+
 
 @app.route('/uploads/<path:filename>')
 def uploaded_file(filename):
     return send_from_directory(UPLOAD_DIR, filename)
 
+
 @app.route('/images/<path:filename>')
 def catalog_image(filename):
     return send_from_directory(IMAGE_DIR, filename)
+
 
 @app.route('/api/upload', methods=['POST'])
 def upload_image():
@@ -463,21 +351,8 @@ def upload_image():
 @app.route('/api/products/<int:product_id>/model3d', methods=['GET'])
 def product_model3d(product_id):
     """وضعیت مدل سه‌بعدی محصول — در صورت نیاز همان لحظه ساخته می‌شود"""
-    connection = get_db_connection()
-    if not connection:
-        return jsonify({'error': 'خطا در اتصال به دیتابیس'}), 503
-    try:
-        cursor = connection.cursor(dictionary=True)
-        cursor.execute("SELECT image_url, use_3d FROM products WHERE id = %s", (product_id,))
-        row = cursor.fetchone()
-    except Error as e:
-        return jsonify({'error': f'خطا: {str(e)}'}), 500
-    finally:
-        try:
-            cursor.close()
-            connection.close()
-        except Exception:
-            pass
+    store = database.read_store()
+    row = next((p for p in store['products'] if p['id'] == product_id), None)
 
     if not row or not row.get('image_url'):
         return jsonify({'status': 'none'}), 200
@@ -496,16 +371,8 @@ def rebuild_product_model3d(product_id):
     """ساخت اجباری دوباره مدل سه‌بعدی (فقط ادمین)"""
     if not session.get('is_admin'):
         return jsonify({'error': 'دسترسی رد شد'}), 403
-    connection = get_db_connection()
-    if not connection:
-        return jsonify({'error': 'خطا در اتصال به دیتابیس'}), 503
-    try:
-        cursor = connection.cursor(dictionary=True)
-        cursor.execute("SELECT image_url, use_3d FROM products WHERE id = %s", (product_id,))
-        row = cursor.fetchone()
-    finally:
-        cursor.close()
-        connection.close()
+    store = database.read_store()
+    row = next((p for p in store['products'] if p['id'] == product_id), None)
 
     if not row or not row.get('image_url'):
         return jsonify({'status': 'none', 'error': 'تصویری برای این محصول ثبت نشده'}), 404
@@ -530,17 +397,14 @@ def rebuild_product_model3d(product_id):
         return jsonify({'status': 'none', 'error': 'تصویری برای این محصول ثبت نشده'}), 404
     return jsonify({'status': 'error', 'error': 'ساخت مدل سه‌بعدی ناموفق بود'}), 500
 
+
 @app.route('/api/products/<int:product_id>', methods=['PUT'])
 def update_product(product_id):
     """ویرایش محصول (فقط ادمین)"""
     if not session.get('is_admin'):
         return jsonify({'error': 'دسترسی رد شد'}), 403
-    
-    data = request.get_json(silent=True) or {}
-    connection = get_db_connection()
-    if not connection:
-        return jsonify({'error': 'خطا در اتصال به دیتابیس'}), 500
 
+    data = request.get_json(silent=True) or {}
     try:
         price = float(data.get('price'))
         quantity = int(data.get('quantity'))
@@ -550,68 +414,61 @@ def update_product(product_id):
             raise ValueError
     except (TypeError, ValueError):
         return jsonify({'error': 'قیمت‌ها و موجودی را صحیح وارد کنید؛ تخفیف باید کمتر از قیمت اصلی باشد'}), 400
-    
-    try:
-        cursor = connection.cursor()
-        cursor.execute("""
-            UPDATE products 
-            SET name=%s, description=%s, price=%s, discount_price=%s, image_url=%s, quantity=%s, category=%s, featured=%s, use_3d=%s
-            WHERE id=%s
-        """, (
-            data.get('name'),
-            data.get('description'),
-            price,
-            discount_price,
-            data.get('image_url'),
-            quantity,
-            data.get('category'),
-            bool(data.get('featured', False)),
-            bool(data.get('use_3d', True)),
-            product_id
-        ))
-        connection.commit()
 
-        if data.get('image_url') and bool(data.get('use_3d', True)):
-            try:
-                image_to_3d_service.ensure_assets(data['image_url'])
-            except Exception as e:
-                print(f'3D conversion skipped: {e}')
+    with database.lock:
+        store = database.read_store()
+        product = next((p for p in store['products'] if p['id'] == product_id), None)
+        if not product:
+            return jsonify({'error': 'محصول یافت نشد'}), 404
 
-        return jsonify({'message': 'محصول به‌روز شد'}), 200
-    except Error as e:
-        return jsonify({'error': f'خطا: {str(e)}'}), 500
-    finally:
-        cursor.close()
-        connection.close()
+        product.update({
+            'name': data.get('name'),
+            'description': data.get('description'),
+            'price': price,
+            'discount_price': discount_price,
+            'image_url': data.get('image_url'),
+            'quantity': quantity,
+            'category': data.get('category'),
+            'featured': 1 if bool(data.get('featured', False)) else 0,
+            'use_3d': 1 if bool(data.get('use_3d', True)) else 0,
+            'updated_at': _now()
+        })
+        database.write_store(store)
+
+    if data.get('image_url') and bool(data.get('use_3d', True)):
+        try:
+            image_to_3d_service.ensure_assets(data['image_url'])
+        except Exception as e:
+            print(f'3D conversion skipped: {e}')
+
+    return jsonify({'message': 'محصول به‌روز شد'}), 200
+
 
 @app.route('/api/products/<int:product_id>', methods=['DELETE'])
 def delete_product(product_id):
     """حذف محصول (فقط ادمین)"""
     if not session.get('is_admin'):
         return jsonify({'error': 'دسترسی رد شد'}), 403
-    
-    connection = get_db_connection()
-    if not connection:
-        return jsonify({'error': 'خطا در اتصال به دیتابیس'}), 500
-    
-    try:
-        cursor = connection.cursor()
-        cursor.execute("DELETE FROM products WHERE id = %s", (product_id,))
-        connection.commit()
-        
-        return jsonify({'message': 'محصول حذف شد'}), 200
-    except Error as e:
-        return jsonify({'error': f'خطا: {str(e)}'}), 500
-    finally:
-        cursor.close()
-        connection.close()
+
+    with database.lock:
+        store = database.read_store()
+        product = next((p for p in store['products'] if p['id'] == product_id), None)
+        if not product:
+            return jsonify({'error': 'محصول یافت نشد'}), 404
+        if any(oi['product_id'] == product_id for oi in store['order_items']):
+            return jsonify({'error': 'این محصول در سفارش‌ها استفاده شده و قابل حذف نیست'}), 400
+
+        store['products'].remove(product)
+        database.write_store(store)
+    return jsonify({'message': 'محصول حذف شد'}), 200
+
 
 @app.route('/api/orders', methods=['POST'])
 def create_order():
-    """ایجاد سفارش جدید — موجودی انبار در همین تراکنش کم می‌شود"""
+    """ایجاد سفارش جدید — موجودی انبار در همین عملیات کم می‌شود"""
     if 'user_id' not in session:
         return jsonify({'error': 'ابتدا وارد شوید'}), 401
-    
+
     data = request.get_json(silent=True) or {}
     raw_items = data.get('items') or []
     if not isinstance(raw_items, list) or not raw_items:
@@ -632,85 +489,57 @@ def create_order():
     for it in items:
         merged[it['product_id']] = merged.get(it['product_id'], 0) + it['quantity']
 
-    connection = get_db_connection()
-    if not connection:
-        return jsonify({'error': 'خطا در اتصال به دیتابیس'}), 500
-    
-    cursor = None
-    try:
-        cursor = connection.cursor(dictionary=True)
-        cursor.execute("START TRANSACTION")
-        cursor.execute(
-            "SELECT id, name, price, discount_price, quantity FROM products WHERE id IN (" +
-            ",".join(['%s'] * len(merged)) + ") FOR UPDATE",
-            tuple(merged.keys())
-        )
-        rows = {r['id']: r for r in cursor.fetchall()}
+    with database.lock:
+        store = database.read_store()
+        products = {p['id']: p for p in store['products']}
 
         shortages = []
         total_price = 0
         for pid, qty in merged.items():
-            row = rows.get(pid)
-            if not row:
+            product = products.get(pid)
+            if not product:
                 shortages.append({'product_id': pid, 'error': 'یافت نشد'})
                 continue
-            unit_price = row['price']
-            if row.get('discount_price') is not None and 0 < row['discount_price'] < row['price']:
-                unit_price = row['discount_price']
-            if row['quantity'] < qty:
+            if product['quantity'] < qty:
                 shortages.append({
                     'product_id': pid,
-                    'name': row['name'],
+                    'name': product['name'],
                     'requested': qty,
-                    'available': row['quantity']
+                    'available': product['quantity']
                 })
             else:
-                total_price += unit_price * qty
+                total_price += _unit_price(product) * qty
 
         if shortages:
-            connection.rollback()
             return jsonify({
                 'error': 'موجودی برخی محصولات کافی نیست',
                 'shortages': shortages
             }), 409
 
-        cursor.execute("""
-            INSERT INTO orders (user_id, total_price)
-            VALUES (%s, %s)
-        """, (session['user_id'], total_price))
-        
-        order_id = cursor.lastrowid
-        
+        order = {
+            'id': database.next_id(store['orders']),
+            'user_id': session['user_id'],
+            'total_price': total_price,
+            'status': 'pending',
+            'created_at': _now()
+        }
+        store['orders'].append(order)
+
         for pid, qty in merged.items():
-            row = rows[pid]
-            unit_price = row['price']
-            if row.get('discount_price') is not None and 0 < row['discount_price'] < row['price']:
-                unit_price = row['discount_price']
-            cursor.execute("""
-                INSERT INTO order_items (order_id, product_id, quantity, price)
-                VALUES (%s, %s, %s, %s)
-            """, (order_id, pid, qty, unit_price))
-            cursor.execute("""
-                UPDATE products
-                SET quantity = quantity - %s
-                WHERE id = %s
-            """, (qty, pid))
-        
-        connection.commit()
-        
-        return jsonify({'message': 'سفارش ایجاد شد', 'order_id': order_id}), 201
-    except Error as e:
-        try:
-            connection.rollback()
-        except Exception:
-            pass
-        return jsonify({'error': f'خطا: {str(e)}'}), 500
-    finally:
-        try:
-            cursor.close()
-            connection.close()
-        except Exception:
-            pass
+            product = products[pid]
+            store['order_items'].append({
+                'id': database.next_id(store['order_items']),
+                'order_id': order['id'],
+                'product_id': pid,
+                'quantity': qty,
+                'price': _unit_price(product)
+            })
+            product['quantity'] -= qty
+
+        database.write_store(store)
+
+    return jsonify({'message': 'سفارش ایجاد شد', 'order_id': order['id']}), 201
+
 
 @app.route('/api/orders', methods=['GET'])
 def get_orders():
@@ -718,42 +547,35 @@ def get_orders():
     if 'user_id' not in session:
         return jsonify({'error': 'ابتدا وارد شوید'}), 401
 
-    connection = get_db_connection()
-    if not connection:
-        return jsonify({'error': 'خطا در اتصال به دیتابیس'}), 500
+    store = database.read_store()
+    orders = sorted(store['orders'], key=lambda o: o['created_at'], reverse=True)
+    if not session.get('is_admin'):
+        orders = [o for o in orders if o['user_id'] == session['user_id']]
 
-    try:
-        cursor = connection.cursor(dictionary=True)
+    users = {u['id']: u for u in store['users']}
+    items_by_order = {}
+    for oi in store['order_items']:
+        items_by_order.setdefault(oi['order_id'], []).append(oi)
+
+    result = []
+    for o in orders:
+        row = {
+            'id': o['id'],
+            'user_id': o['user_id'],
+            'total_price': o['total_price'],
+            'status': o['status'],
+            'created_at': _short(o['created_at']),
+            'items': ','.join(
+                f"{oi['product_id']}:{oi['quantity']}"
+                for oi in sorted(items_by_order.get(o['id'], []), key=lambda x: x['id'])
+            )
+        }
         if session.get('is_admin'):
-            cursor.execute("""
-                SELECT o.id, o.user_id, o.total_price, o.status,
-                       DATE_FORMAT(o.created_at, '%Y-%m-%d %H:%i') AS created_at,
-                       u.username AS user_name,
-                       GROUP_CONCAT(CONCAT(oi.product_id, ':', oi.quantity) SEPARATOR ',') as items
-                FROM orders o
-                LEFT JOIN order_items oi ON o.id = oi.order_id
-                LEFT JOIN users u ON o.user_id = u.id
-                GROUP BY o.id, o.user_id, o.total_price, o.status, o.created_at, u.username
-                ORDER BY o.created_at DESC
-            """)
-        else:
-            cursor.execute("""
-                SELECT o.*,
-                       GROUP_CONCAT(CONCAT(oi.product_id, ':', oi.quantity) SEPARATOR ',') as items
-                FROM orders o
-                LEFT JOIN order_items oi ON o.id = oi.order_id
-                WHERE o.user_id = %s
-                GROUP BY o.id
-                ORDER BY o.created_at DESC
-            """, (session['user_id'],))
+            user = users.get(o['user_id'])
+            row['user_name'] = user['username'] if user else ''
+        result.append(row)
+    return jsonify(result), 200
 
-        orders = cursor.fetchall()
-        return jsonify(orders), 200
-    except Error as e:
-        return jsonify({'error': f'خطا: {str(e)}'}), 500
-    finally:
-        cursor.close()
-        connection.close()
 
 @app.route('/api/orders/<int:order_id>', methods=['GET'])
 def get_order_detail(order_id):
@@ -761,55 +583,41 @@ def get_order_detail(order_id):
     if not session.get('is_admin'):
         return jsonify({'error': 'دسترسی رد شد'}), 403
 
-    connection = get_db_connection()
-    if not connection:
-        return jsonify({'error': 'خطا در اتصال به دیتابیس'}), 500
+    store = database.read_store()
+    order = next((o for o in store['orders'] if o['id'] == order_id), None)
+    if not order:
+        return jsonify({'error': 'سفارش یافت نشد'}), 404
 
-    cursor = None
-    try:
-        cursor = connection.cursor(dictionary=True)
-        cursor.execute("""
-            SELECT o.id, o.user_id, o.total_price, o.status,
-                   DATE_FORMAT(o.created_at, '%Y-%m-%d %H:%i') AS created_at,
-                   u.username, u.email
-            FROM orders o
-            LEFT JOIN users u ON o.user_id = u.id
-            WHERE o.id = %s
-        """, (order_id,))
-        order = cursor.fetchone()
-        if not order:
-            return jsonify({'error': 'سفارش یافت نشد'}), 404
+    user = next((u for u in store['users'] if u['id'] == order['user_id']), None)
+    products = {p['id']: p for p in store['products']}
+    items = []
+    total_qty = 0
+    for oi in sorted((i for i in store['order_items'] if i['order_id'] == order_id), key=lambda x: x['id']):
+        product = products.get(oi['product_id'], {})
+        quantity = int(oi['quantity'])
+        price = float(oi['price'])
+        items.append({
+            'product_id': oi['product_id'],
+            'quantity': quantity,
+            'price': price,
+            'name': product.get('name', ''),
+            'image_url': product.get('image_url', ''),
+            'category': product.get('category', ''),
+            'line_total': round(price * quantity, 2)
+        })
+        total_qty += quantity
 
-        cursor.execute("""
-            SELECT oi.product_id, oi.quantity, oi.price,
-                   COALESCE(p.name, '') AS name,
-                   COALESCE(p.image_url, '') AS image_url,
-                   COALESCE(p.category, '') AS category
-            FROM order_items oi
-            LEFT JOIN products p ON oi.product_id = p.id
-            WHERE oi.order_id = %s
-            ORDER BY oi.id
-        """, (order_id,))
-        items = cursor.fetchall()
-        total_qty = 0
-        for it in items:
-            it['price'] = float(it['price'])
-            it['quantity'] = int(it['quantity'])
-            it['line_total'] = round(it['price'] * it['quantity'], 2)
-            total_qty += it['quantity']
-
-        order['total_price'] = float(order['total_price'] or 0)
-        order['items'] = items
-        order['items_count'] = total_qty
-        return jsonify(order), 200
-    except Error as e:
-        return jsonify({'error': f'خطا: {str(e)}'}), 500
-    finally:
-        try:
-            cursor.close()
-            connection.close()
-        except Exception:
-            pass
+    return jsonify({
+        'id': order['id'],
+        'user_id': order['user_id'],
+        'total_price': float(order['total_price'] or 0),
+        'status': order['status'],
+        'created_at': _short(order['created_at']),
+        'username': user['username'] if user else None,
+        'email': user['email'] if user else None,
+        'items': items,
+        'items_count': total_qty
+    }), 200
 
 
 @app.route('/api/my-orders', methods=['GET'])
@@ -818,71 +626,45 @@ def get_my_orders():
     if 'user_id' not in session:
         return jsonify({'error': 'ابتدا وارد شوید'}), 401
 
-    connection = get_db_connection()
-    if not connection:
-        return jsonify({'error': 'خطا در اتصال به دیتابیس'}), 500
+    store = database.read_store()
+    products = {p['id']: p for p in store['products']}
+    orders = sorted(
+        (o for o in store['orders'] if o['user_id'] == session['user_id']),
+        key=lambda o: o['created_at'],
+        reverse=True
+    )
 
-    try:
-        cursor = connection.cursor(dictionary=True)
-        cursor.execute("""
-            SELECT o.id, o.total_price, o.status,
-                   DATE_FORMAT(o.created_at, '%Y-%m-%d %H:%i') AS created_at,
-                   GROUP_CONCAT(
-                       CONCAT(oi.product_id, ':', oi.quantity, ':', oi.price, ':',
-                              COALESCE(p.name, ''), ':', COALESCE(p.image_url, ''))
-                       SEPARATOR '||'
-                   ) AS items_raw
-            FROM orders o
-            LEFT JOIN order_items oi ON o.id = oi.order_id
-            LEFT JOIN products p ON oi.product_id = p.id
-            WHERE o.user_id = %s
-            GROUP BY o.id, o.total_price, o.status, o.created_at
-            ORDER BY o.created_at DESC
-        """, (session['user_id'],))
-
-        orders = []
-        for row in cursor.fetchall():
-            items = []
-            for chunk in (row.get('items_raw') or '').split('||'):
-                if not chunk:
-                    continue
-                parts = chunk.split(':')
-                if len(parts) < 3:
-                    continue
-                try:
-                    pid, qty, price = int(parts[0]), int(parts[1]), float(parts[2])
-                except ValueError:
-                    continue
-                name = parts[3] if len(parts) > 3 else ''
-                image = parts[4] if len(parts) > 4 else ''
-                items.append({
-                    'product_id': pid,
-                    'quantity': qty,
-                    'price': price,
-                    'name': name,
-                    'image_url': image
-                })
-            orders.append({
-                'id': row['id'],
-                'total_price': row['total_price'],
-                'status': row['status'],
-                'created_at': row['created_at'],
-                'items': items
+    result = []
+    for o in orders:
+        items = []
+        for oi in sorted((i for i in store['order_items'] if i['order_id'] == o['id']), key=lambda x: x['id']):
+            product = products.get(oi['product_id'], {})
+            items.append({
+                'product_id': oi['product_id'],
+                'quantity': int(oi['quantity']),
+                'price': float(oi['price']),
+                'name': product.get('name', ''),
+                'image_url': product.get('image_url', '')
             })
-        return jsonify(orders), 200
-    except Error as e:
-        return jsonify({'error': f'خطا: {str(e)}'}), 500
-    finally:
-        cursor.close()
-        connection.close()
+        result.append({
+            'id': o['id'],
+            'total_price': o['total_price'],
+            'status': o['status'],
+            'created_at': _short(o['created_at']),
+            'items': items
+        })
+    return jsonify(result), 200
+
 
 @app.route('/')
 def index():
     return render_template('index.html')
 
+
 @app.route('/login')
 def login_page():
     return render_template('login.html')
+
 
 @app.route('/admin')
 def admin():
@@ -890,13 +672,16 @@ def admin():
         return redirect(url_for('login_page'))
     return render_template('admin.html')
 
+
 @app.route('/products')
 def products_page():
     return render_template('products.html')
 
+
 @app.route('/cart')
 def cart_page():
     return render_template('cart.html')
+
 
 @app.route('/orders')
 def orders_page():
@@ -905,16 +690,24 @@ def orders_page():
         return redirect(url_for('login_page'))
     return render_template('orders.html')
 
+
 @app.route('/product')
 def product_detail_page():
     """صفحه جزئیات محصول (فقط UI جدید؛ از همان API های موجود استفاده می‌کند)"""
     return render_template('product.html')
+
 
 @app.route('/about')
 def about_page():
     """صفحه درباره ما (صفحه جدید — هیچ API یا منطق موجودی تغییر نکرده)"""
     return render_template('about.html')
 
+
 if __name__ == '__main__':
     init_database()
-    app.run(debug=True, port=5000)
+    app.run(
+        debug=os.getenv('FLASK_DEBUG', '0') == '1',
+        host=os.getenv('HOST', '0.0.0.0'),
+        port=int(os.getenv('PORT') or os.getenv('SERVER_PORT') or 5000),
+        threaded=True
+    )

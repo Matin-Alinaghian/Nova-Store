@@ -27,11 +27,11 @@ html[data-theme="summer"] {
     --accent-border-strong: rgba(201, 123, 60, 0.55);
 
     
-    --neon-blue: #22B0FF;
-    --neon-cyan: #1FE0E8;
-    --accent-neon-soft: rgba(34, 176, 255, 0.14);
-    --accent-neon-border: rgba(34, 176, 255, 0.28);
-    --accent-neon-border-strong: rgba(34, 176, 255, 0.5);
+    --neon-blue: #C97B3C;
+    --neon-cyan: #D9A441;
+    --accent-neon-soft: rgba(201, 123, 60, 0.10);
+    --accent-neon-border: rgba(201, 123, 60, 0.28);
+    --accent-neon-border-strong: rgba(201, 123, 60, 0.5);
 
     
     --border: rgba(90, 65, 45, 0.10);
@@ -47,11 +47,11 @@ html[data-theme="summer"] {
     
     --page-glow-1: rgba(201, 123, 60, 0.12);
     --page-glow-2: rgba(217, 164, 65, 0.08);
-    --page-glow-3: rgba(34, 176, 255, 0.06);
+    --page-glow-3: rgba(217, 164, 65, 0.07);
 
     
     --img-filter: none;
-    --hero-ring: rgba(34, 176, 255, 0.20);
+    --hero-ring: rgba(201, 123, 60, 0.26);
     --chip-bg: rgba(201, 123, 60, 0.08);
     --chip-border: rgba(201, 123, 60, 0.14);
     --badge-color: rgba(201, 123, 60, 0.12);
@@ -72,6 +72,26 @@ html[data-theme="summer"] body {
     color: var(--text-primary);
     
     background-attachment: fixed;
+}
+
+html[data-theme="summer"] .ambient-bg::after {
+    background-image:
+        linear-gradient(rgba(160, 110, 60, 0.07) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(160, 110, 60, 0.07) 1px, transparent 1px);
+    opacity: 0.45;
+}
+
+html[data-theme="summer"] .product-card,
+html[data-theme="summer"] .glass-card {
+    background: rgba(255, 250, 243, 0.92);
+    border-color: rgba(160, 110, 60, 0.16);
+    box-shadow: 0 2px 14px rgba(90, 60, 30, 0.05);
+}
+
+html[data-theme="summer"] .product-card:hover {
+    background: #FFF9F1;
+    border-color: rgba(201, 123, 60, 0.32);
+    box-shadow: 0 14px 34px rgba(140, 95, 45, 0.14);
 }
 
 html[data-theme="summer"] .glass-card { border-color: rgba(90, 65, 45, 0.14); }

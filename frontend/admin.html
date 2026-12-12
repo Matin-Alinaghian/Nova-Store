@@ -4,11 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>پنل مدیریت — NOVA STORE</title>
+    <link rel="preload" href="fonts/Vazirmatn-Regular.woff2" as="font" type="font/woff2" crossorigin>
     <meta name="description" content="پنل مدیریت پریمیوم NOVA STORE — مدیریت محصولات، سفارش‌ها و کاربران با نمایش سه‌بعدی محصولات.">
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700;800&family=Vazirmatn:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/css/style.css">
-    <link rel="stylesheet" href="/css/light-theme.css">
-    <link rel="stylesheet" href="/css/dark-theme.css">
+<link rel="stylesheet" href="/css/fonts.css?v=20261001">
+    <link rel="stylesheet" href="/css/style.css?v=20261004">
+    <link rel="stylesheet" href="/css/light-theme.css?v=20261002">
+    <link rel="stylesheet" href="/css/dark-theme.css?v=20261001">
     <style>        .admin-tabs {
             display: flex;
             gap: 0.5rem;
@@ -181,6 +182,16 @@
         @media (max-width: 768px) {
             .admin-tabs { width: 100%; }
             .admin-tabs .tab-button { flex: 1; padding: 0.65rem 0.8rem; }
+            .add-product-form { padding: 1.1rem; }
+            .products-management { padding: 1rem; }
+            /* جدول‌ها در موبایل اسکرول افقی می‌گیرند تا همه ستون‌ها دیده شوند */
+            .table-wrap { scrollbar-width: thin; }
+            .table-wrap table { min-width: 560px; }
+            .products-table { min-width: 560px; }
+            .orders-table { min-width: 640px; }
+            .users-table { min-width: 560px; }
+            .table-wrap th, .table-wrap td { padding: 0.7rem 0.75rem; font-size: 0.82rem; }
+            .products-table td:last-child, .orders-table td:last-child { white-space: nowrap; }
         }
 </style>
 </head>
@@ -343,11 +354,11 @@
         <a class="foot-credit" href="/about">✦ Created by MatinAlinaghian</a>
     </footer>
 
-    <script src="/js/theme.js"></script>
-    <script src="/js/sound.js"></script>
-    <script src="/js/toast.js"></script>
-    <script src="/js/motion.js"></script>
-    <script src="/js/api.js"></script>
-    <script src="/js/admin.js"></script>
+    <script src="/js/theme.js?v=20261002"></script>
+    <script src="/js/sound.js?v=20261002"></script>
+    <script src="/js/toast.js?v=20261001"></script>
+    <script src="/js/motion.js?v=20261002"></script>
+    <script src="/js/api.js?v=20261001"></script>
+    <script src="/js/admin.js?v=20261001"></script>
 </body>
 </html>

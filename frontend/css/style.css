@@ -1295,7 +1295,9 @@ html[data-theme="dark"] .toast { background: rgba(11, 16, 36, 0.92); -webkit-bac
 .table-wrap {
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    overflow: hidden;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
     background: var(--surface);
     -webkit-backdrop-filter: blur(16px);
     backdrop-filter: blur(16px);
@@ -2241,3 +2243,17 @@ html[data-theme="summer"] .pv-hint { background: rgba(255, 252, 246, 0.78); }
 }
 
 @keyframes spinSlow { to { transform: rotate(360deg); } }
+
+.img-missing {
+    background: linear-gradient(135deg, rgba(59, 130, 246, 0.12), rgba(139, 92, 246, 0.12));
+    min-height: 120px;
+}
+.img-missing::after {
+    content: '📦';
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: inherit;
+    font-size: 2rem;
+    opacity: 0.5;
+}

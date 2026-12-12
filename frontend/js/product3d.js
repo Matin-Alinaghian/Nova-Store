@@ -1,5 +1,6 @@
 const Product3D = (() => {
     const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isTouchDevice = () => window.matchMedia('(hover: none), (pointer: coarse)').matches;
     const state = { three: null, loading: false };
     const Providers = {
         async resolve(product) {
@@ -68,12 +69,12 @@ const Product3D = (() => {
         state.loading = true;
         try {
             if (!window.THREE) {
-                await loadScript('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js');
+                await loadScript('vendor/three.min.js');
             }
             if (!window.THREE) throw new Error('THREE unavailable');
             const loaderReady = () => !!(window.GLTFLoader || (window.THREE && window.THREE.GLTFLoader));
             if (!loaderReady()) {
-                await loadScript('https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js');
+                await loadScript('vendor/GLTFLoader.js');
             }
             state.three = window.THREE;
         } catch (e) {
@@ -88,32 +89,66 @@ const Product3D = (() => {
             <div class="pv-rings" aria-hidden="true"><span></span><span></span><span></span></div>
             <div class="pv-floor" aria-hidden="true"></div>
             ${product.image_url ? `<img class="pv-img" src="${product.image_url}" alt="${product.name}">` : `<div class="pv-hint">تصویری موجود نیست</div>`}
-            <span class="pv-hint">🖱️ موس را حرکت دهید</span>
+            <span class="pv-hint">${isTouchDevice() ? '👆 برای چرخش بکشید' : '🖱️ موس را حرکت دهید'}</span>
         `;
         const img = container.querySelector('.pv-img');
         if (!img) return;
-        const onMove = (e) => {
-            const r = container.getBoundingClientRect();
-            const x = (e.clientX - r.left) / r.width - 0.5;
-            const y = (e.clientY - r.top) / r.height - 0.5;
-            img.style.transform = `
-                rotateY(${(x * 16).toFixed(2)}deg)
-                rotateX(${(-y * 10).toFixed(2)}deg)
-                translateZ(30px)
-                translateX(${(x * 14).toFixed(2)}px)`;
+        container.style.touchAction = 'pan-y';
+        // ─── سیستم تعامل یکپارچه: موس (هاور/درگ) + لمس + قلم ───
+        const MAX_Y = 16, MAX_X = 10, MAX_SHIFT = 14;
+        let tx = 0, ty = 0;   // تیلت هدف (نرمال -1..1)
+        let cx = 0, cy = 0;   // تیلت فعلی (برای برگشت فنری نرم)
+        let raf = 0, dragging = false;
+        const applyNow = () => {
+            img.style.transform = `rotateY(${(cx * MAX_Y).toFixed(2)}deg) rotateX(${(-cy * MAX_X).toFixed(2)}deg) translateZ(30px) translateX(${(cx * MAX_SHIFT).toFixed(2)}px)`;
         };
+        const loop = () => {
+            cx += (tx - cx) * 0.18;
+            cy += (ty - cy) * 0.18;
+            applyNow();
+            if (Math.abs(tx - cx) < 0.002 && Math.abs(ty - cy) < 0.002) {
+                if (tx === 0 && ty === 0) { img.style.transform = ''; raf = 0; return; }
+                cx = tx; cy = ty;
+            }
+            raf = requestAnimationFrame(loop);
+        };
+        const kick = () => {
+            if (prefersReduced) { cx = tx; cy = ty; applyNow(); return; }
+            if (!raf) raf = requestAnimationFrame(loop);
+        };
+        const norm = (e) => {
+            const r = container.getBoundingClientRect();
+            return {
+                x: Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width - 0.5) * 2)),
+                y: Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height - 0.5) * 2))
+            };
+        };
+        container.addEventListener('pointermove', (e) => {
+            if (e.pointerType === 'mouse' && e.buttons === 0) {
+                // دسکتاپ: هاور — عکس دنبال موس می‌چرخد
+                const n = norm(e); tx = n.x; ty = n.y; kick();
+            } else if (dragging) {
+                // لمس/قلم/درگ موس: کشیدن = چرخش
+                const n = norm(e); tx = n.x; ty = n.y; kick();
+            }
+        }, { passive: true });
+        container.addEventListener('pointerdown', (e) => {
+            dragging = true;
+            try { container.setPointerCapture(e.pointerId); } catch (err) {  }
+        });
+        const release = () => { dragging = false; tx = 0; ty = 0; kick(); };
+        container.addEventListener('pointerup', release);
+        container.addEventListener('pointercancel', release);
+        container.addEventListener('pointerleave', (e) => {
+            if (e.pointerType === 'mouse' && !dragging) { tx = 0; ty = 0; kick(); }
+        });
         const onOrient = (e) => {
             const x = Math.max(-1, Math.min(1, (e.gamma || 0) / 45));
             const y = Math.max(-1, Math.min(1, ((e.beta || 90) - 90) / 45));
-            img.style.transform = `
-                rotateY(${(x * 14).toFixed(2)}deg)
-                rotateX(${(-y * 8).toFixed(2)}deg)
-                translateZ(24px)`;
+            tx = x; ty = y; kick();
         };
-        if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
-            container.addEventListener('mousemove', onMove, { passive: true });
-            container.addEventListener('mouseleave', () => { img.style.transform = ''; });
-        } else {
+        if (isTouchDevice()) {
+            // سنسور شیب گوشی به‌عنوان مکمل لمس
             window.addEventListener('deviceorientation', onOrient, { passive: true });
         }
     }
@@ -130,7 +165,7 @@ const Product3D = (() => {
             container.classList.add('pv-stage');
             container.innerHTML = `
                 <span class="pv-3d-badge">✦ 3D</span>
-                <span class="pv-hint">بچرخانید • اسکرول = زوم</span>
+                <span class="pv-hint">${isTouchDevice() ? 'بچرخانید • دو انگشت = زوم' : 'بچرخانید • اسکرول = زوم'}</span>
                 <div class="pv-floor" aria-hidden="true"></div>`;
             const width = container.clientWidth || 480;
             const height = container.clientHeight || 480;
@@ -182,6 +217,26 @@ const Product3D = (() => {
                 e.preventDefault();
                 targetDist = Math.min(8, Math.max(2.2, targetDist + e.deltaY * 0.002));
             }, { passive: false });
+            if (isTouchDevice()) {
+                // زوم دو انگشتی (pinch) — هم‌کار اسکرول موس
+                let pinchDist = 0;
+                const getSpan = (e) => Math.hypot(
+                    e.touches[0].clientX - e.touches[1].clientX,
+                    e.touches[0].clientY - e.touches[1].clientY
+                );
+                canvas.addEventListener('touchstart', (e) => {
+                    if (e.touches.length === 2) { pinchDist = getSpan(e); e.preventDefault(); }
+                }, { passive: false });
+                canvas.addEventListener('touchmove', (e) => {
+                    if (e.touches.length === 2 && pinchDist > 0) {
+                        const span = getSpan(e);
+                        targetDist = Math.min(8, Math.max(2.2, targetDist - (span - pinchDist) * 0.012));
+                        pinchDist = span;
+                        e.preventDefault();
+                    }
+                }, { passive: false });
+                canvas.addEventListener('touchend', (e) => { if (e.touches.length < 2) pinchDist = 0; }, { passive: true });
+            }
             if (relief && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
                 container.addEventListener('mousemove', (e) => {
                     const r = container.getBoundingClientRect();

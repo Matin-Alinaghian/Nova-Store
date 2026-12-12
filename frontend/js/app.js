@@ -136,17 +136,48 @@ class Store {
         }
         this.renderWishlistBadge();
     }
+    _readProductCache() {
+        try {
+            const raw = localStorage.getItem('nova_products_cache');
+            if (!raw) return null;
+            const { ts, data } = JSON.parse(raw);
+            if (Date.now() - ts > 120000) return null;
+            return data;
+        } catch (e) {
+            return null;
+        }
+    }
+    _writeProductCache(products) {
+        try {
+            localStorage.setItem('nova_products_cache', JSON.stringify({ ts: Date.now(), data: products }));
+        } catch (e) {
+
+        }
+    }
+    _renderAllProducts() {
+        this.populateCategories();
+        this.displayProducts(this.filteredProducts());
+        this.displayFeatured();
+    }
     async loadProducts() {
+        const cached = this._readProductCache();
+        if (cached) {
+            this.products = cached;
+            this._renderAllProducts();
+        }
         try {
             const products = await api.getProducts();
-            this.products = products;
-            this.populateCategories();
-            this.displayProducts(this.filteredProducts());
-            this.displayFeatured();
+            this._writeProductCache(products);
+            if (JSON.stringify(products) !== JSON.stringify(cached)) {
+                this.products = products;
+                this._renderAllProducts();
+            }
         } catch (error) {
             console.error('خطا در بارگذاری محصولات:', error);
-            const list = document.getElementById('products-list');
-            if (list) list.innerHTML = `<div class="loading-block"><span>⚠️ خطا در بارگذاری محصولات — دیتابیس/سرور را بررسی کنید</span></div>`;
+            if (!cached) {
+                const list = document.getElementById('products-list');
+                if (list) list.innerHTML = `<div class="loading-block"><span>⚠️ خطا در بارگذاری محصولات — اتصال سرور را بررسی کنید</span></div>`;
+            }
         }
     }
     filteredProducts() {
@@ -193,7 +224,7 @@ class Store {
         const featuredElement = document.getElementById('featured-list');
         if (!featuredElement) return;
         const featured = this.products.filter(product => product.featured);
-        const visibleCount = window.innerWidth <= 768 ? 1 : 3;
+        const visibleCount = this.featuredVisibleCount();
         const carouselItems = featured.length > visibleCount
             ? featured.concat(featured.slice(0, visibleCount))
             : featured;
@@ -214,7 +245,7 @@ class Store {
         return `
             <article class="product-card" data-id="${product.id}" data-idx="${index}" onclick="store.openProduct(${product.id})">
                 <div class="product-image">
-                    <img src="${product.image_url || 'https://via.placeholder.com/400x300'}" alt="${product.name}" loading="lazy" decoding="async" onclick="event.stopPropagation(); store.openProduct(${product.id})">
+                    <img src="${product.image_url}" alt="${product.name}" loading="lazy" decoding="async" onerror="this.classList.add('img-missing')" onclick="event.stopPropagation(); store.openProduct(${product.id})">
                     <div class="product-badges">
                         ${hasDiscount ? `<span class="badge badge-discount">٪${product.discount_percent || Math.round((1 - product.discount_price / product.price) * 100)} تخفیف</span>` : ''}
                         ${product.featured ? `<span class="badge badge-featured">⭐ ویژه</span>` : ''}
@@ -237,43 +268,161 @@ class Store {
                 </div>
             </article>`;
     }
+    featuredVisibleCount() {
+        return window.innerWidth <= 768 ? 1 : 3;
+    }
     setupFeaturedCarousel(count) {
         const track = document.getElementById('featured-list');
         const previous = document.getElementById('featured-prev');
         const next = document.getElementById('featured-next');
         if (!track) return;
-        if (this.featuredTimer) clearInterval(this.featuredTimer);
+        if (this.featuredTimer) { clearInterval(this.featuredTimer); this.featuredTimer = null; }
+        if (this.featuredResetTimer) { clearTimeout(this.featuredResetTimer); this.featuredResetTimer = null; }
+        if (this.featuredResizeTimer) { clearTimeout(this.featuredResizeTimer); this.featuredResizeTimer = null; }
+        if (this._featuredResizeHandler) { window.removeEventListener('resize', this._featuredResizeHandler); this._featuredResizeHandler = null; }
+        if (this._featuredTeardown) { this._featuredTeardown(); this._featuredTeardown = null; }
         this.featuredIndex = 0;
-        const visibleCount = window.innerWidth <= 768 ? 1 : 3;
+        const visibleCount = this.featuredVisibleCount();
         const maxIndex = count;
         const hasCarousel = count > visibleCount;
-        const update = () => {
-            const gap = window.innerWidth <= 768 ? 16 : 40;
-            const slideWidth = (track.parentElement.clientWidth + gap) / visibleCount;
-            track.style.transform = `translateX(${this.featuredIndex * slideWidth}px)`;
-        };        const move = direction => {
-            if (!hasCarousel) return;
-            this.featuredIndex += direction;
-            if (this.featuredIndex < 0) this.featuredIndex = maxIndex - 1;
-            update();
-            if (this.featuredIndex === maxIndex) {
-                clearTimeout(this.featuredResetTimer);
-                this.featuredResetTimer = setTimeout(() => {
-                    track.style.transition = 'none';
-                    this.featuredIndex = 0;
-                    update();
-                    requestAnimationFrame(() => {
-                        track.style.transition = 'transform 0.7s ease';
-                    });
-                }, 750);
+        // فاصله واقعی بین شروع کارت‌ها از روی هندسه واقعی DOM خوانده می‌شود
+        // (قبلاً clientWidth + gap محاسبه می‌شد که پدینگ کانتینر را هم در نظر می‌گرفت
+        // و باعث جابه‌جایی اضافه در هر اسلاید و نصف‌دیده‌شدن کارت‌ها در موبایل می‌شد)
+        const step = () => {
+            const cards = track.children;
+            if (cards.length < 2) return cards.length ? cards[0].getBoundingClientRect().width : 0;
+            const a = cards[0].getBoundingClientRect();
+            const b = cards[1].getBoundingClientRect();
+            return Math.abs(b.left - a.left) || a.width;
+        };
+        const setTransform = (x, instant) => {
+            if (instant) {
+                track.style.transition = 'none';
+                track.style.transform = `translateX(${Math.round(x)}px)`;
+                void track.offsetWidth;
+                track.style.transition = '';
+            } else {
+                track.style.transform = `translateX(${Math.round(x)}px)`;
             }
         };
+        const update = instant => setTransform(this.featuredIndex * step(), instant);
+        const startTimer = () => {
+            if (!hasCarousel) return;
+            if (this.featuredTimer) clearInterval(this.featuredTimer);
+            this.featuredTimer = setInterval(() => move(1), 5000);
+        };
+        const goTo = (index, instant = false) => {
+            this.featuredIndex = index;
+            update(instant);
+            if (index >= maxIndex && !instant) {
+                // کارت اول (کپی) روی صفحه است؛ بی‌صدا به نسخه اصلی برمی‌گردیم
+                clearTimeout(this.featuredResetTimer);
+                this.featuredResetTimer = setTimeout(() => goTo(0, true), 750);
+            }
+        };
+        const move = direction => {
+            if (!hasCarousel) return;
+            if (direction < 0 && this.featuredIndex <= 0) {
+                // حلقه بی‌درز به عقب: پرش بی‌صدا به کپی کارت اول، سپس انیمیشن به آخرین کارت
+                goTo(maxIndex, true);
+                requestAnimationFrame(() => goTo(maxIndex - 1));
+            } else {
+                goTo(Math.min(this.featuredIndex + direction, maxIndex));
+            }
+            startTimer();
+        };
+        const teardown = [];
         if (previous) previous.onclick = () => move(-1);
         if (next) next.onclick = () => move(1);
         if (previous) previous.style.display = hasCarousel ? 'block' : 'none';
         if (next) next.style.display = hasCarousel ? 'block' : 'none';
-        if (hasCarousel) this.featuredTimer = setInterval(() => move(1), 5000);
-        update();
+        // ---- سوایپ لمسی / درگ موس ----
+        if (hasCarousel) {
+            let dragId = null, startX = 0, startY = 0, baseX = 0, dragged = false, suppressClick = false;
+            const onDown = e => {
+                if (dragId !== null) return;
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                dragId = e.pointerId;
+                startX = e.clientX;
+                startY = e.clientY;
+                baseX = this.featuredIndex * step();
+                dragged = false;
+            };
+            const onMove = e => {
+                if (e.pointerId !== dragId) return;
+                const dx = e.clientX - startX;
+                const dy = e.clientY - startY;
+                if (!dragged) {
+                    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+                    if (Math.abs(dy) > Math.abs(dx)) { dragId = null; return; } // اسکرول عمودی صفحه
+                    dragged = true;
+                    suppressClick = true;
+                    track.classList.add('dragging');
+                    try { track.setPointerCapture(e.pointerId); } catch (_) {}
+                }
+                e.preventDefault();
+                const max = maxIndex * step();
+                const x = Math.max(0, Math.min(baseX + dx, max));
+                track.style.transform = `translateX(${Math.round(x)}px)`;
+            };
+            const finish = e => {
+                if (e.pointerId !== dragId) return;
+                dragId = null;
+                if (!dragged) return;
+                track.classList.remove('dragging');
+                const dx = e.clientX - startX;
+                const delta = Math.round(dx / step());
+                const target = Math.max(0, Math.min(this.featuredIndex + delta, maxIndex));
+                if (target === this.featuredIndex) update();
+                else goTo(target);
+                startTimer();
+                setTimeout(() => { suppressClick = false; }, 400);
+            };
+            const onCancel = e => {
+                if (e.pointerId !== dragId) return;
+                dragId = null;
+                if (!dragged) return;
+                track.classList.remove('dragging');
+                update();
+                setTimeout(() => { suppressClick = false; }, 400);
+            };
+            const onClickCapture = e => {
+                if (suppressClick) { e.preventDefault(); e.stopPropagation(); suppressClick = false; }
+            };
+            const onDragStart = e => e.preventDefault();
+            track.addEventListener('pointerdown', onDown);
+            track.addEventListener('pointermove', onMove);
+            track.addEventListener('pointerup', finish);
+            track.addEventListener('pointercancel', onCancel);
+            track.addEventListener('click', onClickCapture, true);
+            track.addEventListener('dragstart', onDragStart);
+            this._featuredTeardown = () => {
+                track.removeEventListener('pointerdown', onDown);
+                track.removeEventListener('pointermove', onMove);
+                track.removeEventListener('pointerup', finish);
+                track.removeEventListener('pointercancel', onCancel);
+                track.removeEventListener('click', onClickCapture, true);
+                track.removeEventListener('dragstart', onDragStart);
+                track.classList.remove('dragging');
+            };
+            startTimer();
+        }
+        // ---- تغییر اندازه: بازسازی هنگام تغییر موبایل/دسکتاپ، اسنپ مجدد در بقیه موارد ----
+        let lastVisible = visibleCount;
+        this._featuredResizeHandler = () => {
+            clearTimeout(this.featuredResizeTimer);
+            this.featuredResizeTimer = setTimeout(() => {
+                const nowVisible = this.featuredVisibleCount();
+                if (nowVisible !== lastVisible) {
+                    lastVisible = nowVisible;
+                    this.displayFeatured();
+                } else {
+                    update(true);
+                }
+            }, 150);
+        };
+        window.addEventListener('resize', this._featuredResizeHandler);
+        update(true);
     }
     populateCategories() {
         const categoryFilter = document.getElementById('category-filter');
@@ -370,7 +519,7 @@ class Store {
         box.innerHTML = items.map(p => {
             const price = (p.discount_price && p.discount_price < p.price) ? p.discount_price : p.price;
             return `<div class="suggestion-item" data-id="${p.id}">
-                <img src="${p.image_url || 'https://via.placeholder.com/80'}" alt="">
+                <img src="${p.image_url}" alt="" onerror="this.classList.add('img-missing')">
                 <div><div class="s-name">${p.name}</div><div class="s-price">${price.toLocaleString('fa-IR')} تومان</div></div>
             </div>`;
         }).join('');

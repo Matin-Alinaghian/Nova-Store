@@ -151,6 +151,15 @@ const Motion = (() => {
         };
         resize();
         window.addEventListener('resize', resize, { passive: true });
+        // رنگ ذرات از تم خوانده می‌شود — قهوه‌ای در تم لایت، آبی در تم تاریک
+        const palette = () => (document.documentElement.getAttribute('data-theme') === 'summer')
+            ? ['201, 123, 60', '217, 164, 65']
+            : ['59, 130, 246', '34, 211, 238'];
+        let hues = palette();
+        document.addEventListener('themechange', () => {
+            hues = palette();
+            parts.forEach(p => { p.hue = hues[Math.random() > 0.5 ? 0 : 1]; });
+        });
         const parts = Array.from({ length: COUNT }, () => ({
             x: Math.random() * w,
             y: Math.random() * h,
@@ -159,7 +168,7 @@ const Motion = (() => {
             sway: Math.random() * Math.PI * 2,
             swaySpeed: Math.random() * 0.015 + 0.005,
             alpha: Math.random() * 0.5 + 0.25,
-            hue: Math.random() > 0.5 ? '59, 130, 246' : '34, 211, 238'
+            hue: hues[Math.random() > 0.5 ? 0 : 1]
         }));
         document.addEventListener('visibilitychange', () => { running = !document.hidden; });
         const draw = () => {
