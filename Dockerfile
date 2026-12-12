@@ -23,6 +23,7 @@ RUN mkdir -p /data/mysql && chown -R mysql:mysql /data
 VOLUME ["/data"]
 
 ENV DB_HOST=127.0.0.1 \
+    DB_USER=nova \
     DB_NAME=ecommerce_db \
     DATA_DIR=/data \
     PORT=8080

@@ -9,6 +9,9 @@ DB_NAME="${DB_NAME:-ecommerce_db}"
 DATA_DIR="${DATA_DIR:-/data}"
 PORT="${PORT:-8080}"
 
+# The Flask app reads the same names; give it the resolved values.
+export DB_HOST DB_USER DB_PASSWORD DB_NAME
+
 DATADIR="$DATA_DIR/mysql"
 SOCKET="/run/mysqld/mysqld.sock"
 SQL_ROOT=(mariadb --protocol=socket --socket="$SOCKET" -uroot)
